@@ -35,4 +35,8 @@ return [
         ],
     ],
 
+    'setel' => [
+        'import_token' => env('SETEL_IMPORT_TOKEN'),
+    ],
+
 ];

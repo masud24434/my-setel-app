@@ -1,0 +1,28 @@
+{
+  "metadata": {
+    "device": "local-sample",
+    "source": "manual"
+  },
+  "transactions": [
+    {
+      "transaction_id": "sample-2026-07-08-001",
+      "receipt_no": "SAMPLE001",
+      "transaction_date": "2026-07-08",
+      "transaction_time": "14:30",
+      "station_name": "PETRONAS Demo Station",
+      "fuel_type": "RON95",
+      "pump_number": "4",
+      "litres": 20.5,
+      "price_per_litre": 2.05,
+      "subtotal": 42.03,
+      "discount": 0,
+      "cashback": 0,
+      "total": 42.03,
+      "payment_method": "Setel Wallet",
+      "mesra_earned": 42,
+      "mesra_redeemed": 0,
+      "vehicle": "Daily Driver",
+      "plate_number": "ABC1234"
+    }
+  ]
+}
