@@ -42,7 +42,8 @@ return new class extends Migration
 
         Schema::create('import_histories', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            // $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->integer('user_id')->default(0);
             $table->string('provider')->default('setel');
             $table->timestamp('started_at');
             $table->timestamp('finished_at')->nullable();

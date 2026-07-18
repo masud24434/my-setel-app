@@ -1,5 +1,6 @@
 import { Head } from '@inertiajs/react';
-import { Clipboard, Terminal } from 'lucide-react';
+import { Clipboard, Upload } from 'lucide-react';
+import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -9,6 +10,7 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { useClipboard } from '@/hooks/use-clipboard';
 
 type ImportRun = {
@@ -36,9 +38,70 @@ type Props = {
     endpoint: string;
 };
 
+type UploadSummary = {
+    imported: number;
+    duplicates: number;
+    failed: number;
+    errors: string[];
+    records_imported: number;
+    status: string;
+    message?: string | null;
+};
+
 export default function ImportsIndex({ imports, endpoint }: Props) {
     const [copied, copyToClipboard] = useClipboard();
-    const curl = `curl -X POST "${endpoint}" -H "Authorization: Bearer $SETEL_IMPORT_TOKEN" -H "Content-Type: application/json" -d "{\"transactions\":[{\"receipt_no\":\"R123\",\"transaction_date\":\"2026-07-08\",\"station_name\":\"PETRONAS\",\"fuel_type\":\"RON95\",\"litres\":20.5,\"price_per_litre\":2.05,\"total\":42.03}]}"`;
+    const [selectedFile, setSelectedFile] = useState<File | null>(null);
+    const [uploading, setUploading] = useState(false);
+    const [uploadError, setUploadError] = useState<string | null>(null);
+    const [uploadMessage, setUploadMessage] = useState<string | null>(null);
+    const [summary, setSummary] = useState<UploadSummary | null>(null);
+
+    const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+
+        if (!selectedFile) {
+            setUploadError('Choose a CSV file before importing.');
+
+            return;
+        }
+
+        setUploading(true);
+        setUploadError(null);
+        setUploadMessage(null);
+        setSummary(null);
+
+        const formData = new FormData();
+        formData.append('file', selectedFile);
+        formData.append('metadata', JSON.stringify({
+            source: 'csv_upload',
+            filename: selectedFile.name,
+        }));
+
+        try {
+            const response = await fetch(endpoint, {
+                method: 'POST',
+                body: formData,
+                credentials: 'same-origin',
+                headers: {
+                    Accept: 'application/json',
+                },
+            });
+
+            const data = await response.json().catch(() => null);
+
+            if (!response.ok) {
+                throw new Error(data?.message || 'The CSV could not be imported.');
+            }
+
+            setSummary(data as UploadSummary);
+            setUploadMessage(`Imported ${data?.records_imported ?? 0} transactions from ${selectedFile.name}.`);
+            window.location.reload();
+        } catch (error) {
+            setUploadError(error instanceof Error ? error.message : 'The CSV could not be imported.');
+        } finally {
+            setUploading(false);
+        }
+    };
 
     return (
         <>
@@ -47,36 +110,85 @@ export default function ImportsIndex({ imports, endpoint }: Props) {
                 <div>
                     <h1 className="text-2xl font-semibold tracking-normal">Imports</h1>
                     <p className="text-sm text-muted-foreground">
-                        API endpoint and sync history for Android automation.
+                        Upload your Setel statement CSV and review your archive history.
                     </p>
                 </div>
 
                 <Card className="rounded-lg shadow-xs">
                     <CardHeader>
-                        <CardTitle>Automation Endpoint</CardTitle>
+                        <CardTitle>Upload Setel Statement</CardTitle>
                         <CardDescription>
-                            Set `SETEL_IMPORT_TOKEN` in `.env`, then send Setel receipt payloads here.
+                            Choose a CSV export from Setel and send it to your archive importer.
                         </CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-4">
-                        <div className="flex flex-col gap-2 rounded-md border bg-muted/40 p-3 md:flex-row md:items-center md:justify-between">
-                            <code className="break-all text-sm">{endpoint}</code>
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => copyToClipboard(endpoint)}
-                            >
-                                <Clipboard />
-                                {copied ? 'Copied' : 'Copy'}
-                            </Button>
-                        </div>
-                        <div className="rounded-md border bg-zinc-950 p-4 text-zinc-50">
-                            <div className="mb-2 flex items-center gap-2 text-sm text-zinc-300">
-                                <Terminal className="size-4" />
-                                Sample import request
+                        <form onSubmit={handleSubmit} className="space-y-4">
+                            <div className="flex flex-col gap-2 rounded-md border bg-muted/40 p-3 md:flex-row md:items-center md:justify-between">
+                                <code className="break-all text-sm">{endpoint}</code>
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => copyToClipboard(endpoint)}
+                                    type="button"
+                                >
+                                    <Clipboard />
+                                    {copied ? 'Copied' : 'Copy'}
+                                </Button>
                             </div>
-                            <code className="block whitespace-pre-wrap break-all text-xs">{curl}</code>
-                        </div>
+
+                            <div className="space-y-2">
+                                <label className="text-sm font-medium" htmlFor="setel-csv-upload">
+                                    CSV file
+                                </label>
+                                <Input
+                                    id="setel-csv-upload"
+                                    type="file"
+                                    accept=".csv,text/csv"
+                                    onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
+                                />
+                                <p className="text-sm text-muted-foreground">
+                                    The importer will read the monthly statement format generated by Setel.
+                                </p>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                                <Button type="submit" disabled={uploading || !selectedFile}>
+                                    <Upload className="mr-2 size-4" />
+                                    {uploading ? 'Uploading...' : 'Import CSV'}
+                                </Button>
+                                {selectedFile && (
+                                    <span className="text-sm text-muted-foreground">{selectedFile.name}</span>
+                                )}
+                            </div>
+
+                            {uploadError && (
+                                <div className="rounded-md border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive">
+                                    {uploadError}
+                                </div>
+                            )}
+
+                            {uploadMessage && (
+                                <div className="rounded-md border border-emerald-600/20 bg-emerald-500/10 p-3 text-sm text-emerald-700">
+                                    {uploadMessage}
+                                </div>
+                            )}
+
+                            {summary && (
+                                <div className="rounded-md border bg-muted/40 p-3 text-sm">
+                                    <div className="mb-2 font-medium">Import summary</div>
+                                    <div className="grid gap-1 md:grid-cols-3">
+                                        <div>Imported: {summary.imported}</div>
+                                        <div>Duplicates: {summary.duplicates}</div>
+                                        <div>Failed: {summary.failed}</div>
+                                    </div>
+                                    {summary.errors.length > 0 && (
+                                        <div className="mt-2 text-xs text-muted-foreground">
+                                            {summary.errors.slice(0, 3).join(' • ')}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </form>
                     </CardContent>
                 </Card>
 
